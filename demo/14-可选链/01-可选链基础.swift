@@ -392,8 +392,9 @@ if let managerName = dept.employees?[0].manager?.name {
  ⚠️ 注意：
  - 这是"下标返回可选值"，不是"可选数组"
  - 标准 Array 不支持下标越界返回 nil
+ - 使用 struct 时需要 mutating 修饰修改方法
  */
-class SafeArray<T> {
+struct SafeArray<T> {
     var items: [T] = []
     
     subscript(index: Int) -> T? {
