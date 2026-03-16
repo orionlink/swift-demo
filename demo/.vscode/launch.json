@@ -1,0 +1,49 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "lldb",
+      "request": "launch",
+      "name": "Debug Swift File",
+      "program": "${workspaceFolder}/.build/debug/${fileBasenameNoExtension}",
+      "args": [],
+      "preLaunchTask": "swift: Build Current File (Debug)",
+      "cwd": "${workspaceFolder}",
+      "sourceLanguages": [
+        "swift"
+      ]
+    },
+    {
+      "type": "lldb",
+      "request": "launch",
+      "name": "Debug Current Swift File (Quick)",
+      "program": "${fileDirname}/${fileBasenameNoExtension}",
+      "args": [],
+      "preLaunchTask": "swift: Compile Current File",
+      "cwd": "${fileDirname}",
+      "sourceLanguages": [
+        "swift"
+      ]
+    },
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:demo}",
+      "name": "Debug demo",
+      "target": "demo",
+      "configuration": "debug",
+      "preLaunchTask": "swift: Build Debug demo"
+    },
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:demo}",
+      "name": "Release demo",
+      "target": "demo",
+      "configuration": "release",
+      "preLaunchTask": "swift: Build Release demo"
+    }
+  ]
+}

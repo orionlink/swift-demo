@@ -1,0 +1,42 @@
+{
+  // Swift LSP 配置
+  "swift.sourcekit-lsp.serverPath": "/usr/bin/sourcekit-lsp",
+  "swift.sourcekit-lsp.toolchainPath": "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain",
+
+  // CodeLLDB 调试配置
+  "lldb.adapterType": "bundled",
+  "lldb.launch.expressions": "native",
+
+  // 文件关联
+  "files.associations": {
+    "*.swift": "swift"
+  },
+
+  // 代码格式化
+  "[swift]": {
+    "editor.defaultFormatter": "sswg.swift-lang",
+    "editor.formatOnSave": true,
+    "editor.tabSize": 4,
+    "editor.insertSpaces": true
+  },
+
+  // 代码补全
+  "editor.quickSuggestions": {
+    "other": true,
+    "comments": false,
+    "strings": true
+  },
+
+  // 文件排除
+  "files.exclude": {
+    "**/.git": true,
+    "**/.build": true,
+    "**/*.xcodeproj": true,
+    "**/*.xcworkspace": true
+  },
+
+  // 搜索排除
+  "search.exclude": {
+    "**/.build": true
+  }
+}

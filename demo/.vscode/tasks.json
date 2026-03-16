@@ -1,0 +1,76 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "swift: Generate Compile Commands",
+      "type": "shell",
+      "command": "swift",
+      "args": ["build", "-Xswiftc", "-emit-symbol-graph"],
+      "group": "build",
+      "problemMatcher": ["$swiftc"],
+      "detail": "生成 compile_commands.json 用于 LSP 代码跳转"
+    },
+    {
+      "label": "swift: Build Current File (Debug)",
+      "type": "shell",
+      "command": "bash",
+      "args": [
+        "-c",
+        "mkdir -p '${workspaceFolder}/.build/debug' && swiftc -g -Onone -o '${workspaceFolder}/.build/debug/${fileBasenameNoExtension}' '${file}'"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": ["$swiftc"],
+      "detail": "编译当前 Swift 文件（带调试信息）"
+    },
+    {
+      "label": "swift: Compile Current File",
+      "type": "shell",
+      "command": "bash",
+      "args": [
+        "-c",
+        "swiftc -g -Onone -o '${fileDirname}/${fileBasenameNoExtension}' '${file}'"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": "build",
+      "problemMatcher": ["$swiftc"],
+      "detail": "快速编译当前文件到同目录"
+    },
+    {
+      "label": "swift: Run Current File",
+      "type": "shell",
+      "command": "swift",
+      "args": ["${file}"],
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "problemMatcher": ["$swiftc"],
+      "detail": "直接运行当前 Swift 文件（解释执行）"
+    },
+    {
+      "label": "swift: Build All",
+      "type": "shell",
+      "command": "swift",
+      "args": ["build"],
+      "group": "build",
+      "problemMatcher": ["$swiftc"],
+      "detail": "构建整个项目（需要 Package.swift）"
+    },
+    {
+      "label": "swift: Clean Build",
+      "type": "shell",
+      "command": "rm",
+      "args": ["-rf", "${workspaceFolder}/.build"],
+      "group": "build",
+      "detail": "清理构建产物"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+# Swift 构建产物
+.build/
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+
+# 编译输出
+*.o
+*.swiftmodule
+*.swiftdoc
+*.swiftsourceinfo
+
+# 可执行文件（保留源码目录的）
+Sources/demo
