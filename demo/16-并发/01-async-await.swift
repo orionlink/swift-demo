@@ -8,32 +8,78 @@
  │ 3. Actor：数据隔离，确保线程安全                              │
  │ 4. @MainActor：标记主线程执行                                │
  │ 5. Sendable：安全跨并发域传递的类型                          │
- │                                                             │
- │ ⭐️ 核心概念：                                                │
- │ - async：标记异步函数                                        │
- │ - await：暂停等待异步操作完成                                │
- │ - 结构化并发：任务有明确的生命周期和层级关系                   │
- │                                                             │
- │ ⚠️ 重要注意事项：                                            │
- │ - async 函数只能在 async 上下文或 Task 中调用                │
- │ - await 会暂停当前任务，但不阻塞线程                          │
- │ - Actor 方法调用必须使用 await                               │
  └─────────────────────────────────────────────────────────────┘
+ */
+
+// ====================
+// 🔑 给 C++ 开发者：Swift 并发和「线程」的关系（必读）
+// ====================
+/*
+ 如果你写过 C++ 的 std::thread、std::async、std::future，容易用「线程」来想 Swift，
+ 但 Swift 并发的抽象是「任务 + 调度」，不是「你显式创建/管理线程」。
+
+ ┌──────────────────────────────────────────────────────────────────────────┐
+ │ 对比理解                                                                   │
+ ├──────────────────────────────────────────────────────────────────────────┤
+ │ C++ 思维：你创建线程 (std::thread)，线程上跑函数，你要自己管同步、锁。     │
+ │ Swift 思维：你创建「任务」(Task) 或写 async 函数，由「Swift 运行时」决定   │
+ │            这些任务在哪些线程上跑、何时挂起、何时恢复。你不管线程，管任务。 │
+ ├──────────────────────────────────────────────────────────────────────────┤
+ │ 粗略类比（仅帮助直觉）：                                                   │
+ │ - Swift 的 Task ≈ 一个可被调度的「工作单元」，类似 std::async 返回的 future │
+ │ - async/await ≈ 协作式挂起/恢复，不占着线程傻等（不像 future.get() 阻塞）  │
+ │ - 线程：运行时内部有一个「线程池」，线程数量通常 ~CPU 核数，由运行时调度   │
+ └──────────────────────────────────────────────────────────────────────────┘
+
+ 一、谁在「执行」？—— 线程从哪来、在干啥
+ ─────────────────────────────────────────
+ - 线程：由 Swift 运行时（和底层 GCD/线程池）管理，你一般不直接创建线程。
+ - 主线程：系统只有一条「主线程」，负责跑 UI、主 Run Loop、以及所有标记为 @MainActor 的代码。
+ - 工作线程：除了主线程以外的线程，用来跑「没有绑定到 MainActor」的 Task/async 代码。
+ - 重要：一条线程可以依次执行很多个不同的 Task（A 跑一点 → await 挂起 → 跑 B → 再回来跑 A）。
+     所以「当前这段代码在哪个线程？」可能在不同时刻不一样，取决于运行时调度。
+
+ 二、主线程在干啥？
+ ─────────────────
+ - 主线程永远在跑一个「主 Run Loop」：处理 UI 事件、定时器、绘图等。
+ - 所有带 @MainActor 的函数/属性/类，只会在主线程上执行。
+ - 当你在主线程上 await 一个非 MainActor 的异步调用时：
+     → 当前 Task 挂起，主线程不会被阻塞，可以去处理 UI、别的 MainActor 任务；
+     → 被 await 的那段逻辑会在工作线程（或线程池里的某条线程）上执行；
+     → 完成后，你的 Task 会被调度继续执行（可能回到主线程，也可能在工作线程，看是否 MainActor）。
+
+ 三、await 时「线程」到底在干啥？（避免误解为「阻塞」）
+ ─────────────────────────────────────────────────────
+ - 你写的：await fetchUserID()
+ - 发生的事：
+   1. 当前 Task 在「当前这条线程」上执行到 await，进入「挂起」状态。
+   2. 这条线程不会傻等，会被运行时拿去执行别的 Task（或做别的事）。
+   3. fetchUserID() 的异步工作（例如网络、IO）由系统在别处完成（可能另一条线程，或内核/IO 完成）。
+   4. 当 fetchUserID() 完成时，你的 Task 会被重新调度到某条线程上继续执行（可能是同一条，也可能不是）。
+ - 所以：await = 「当前任务挂起，让出线程」，不是「当前线程阻塞等待」。
+
+ 四、一段代码「在哪个线程」？
+ ───────────────────────────
+ - 若在 async 函数里、且没有 @MainActor：可能在任意工作线程，运行时决定。
+ - 若在 @MainActor 标记的函数/类里：一定在主线程。
+ - 若在 Task { } 里且当前已在 MainActor 上下文（例如 SwiftUI body 里）：继承 MainActor，会在主线程。
+ - 若用 Task.detached { }：不继承 actor，通常在工作线程。
+
+ 小结：你关心的是「任务」和「Actor（主线程 / 非主线程）」，不必数「现在在第几条线程」；
+      线程是运行时的实现细节，用来满足「主线程只做 UI / MainActor」「其它任务并行跑」。
  */
 
 // ====================
 // async 函数 - Swift 5.5
 // ====================
 /*
- 💡 核心概念：async 关键字标记异步函数
- - async 函数可以在执行过程中暂停（suspend）
- - 暂停时不阻塞线程，允许其他任务执行
- - 调用 async 函数必须使用 await
- 
+ 💡 核心概念：async 关键字标记「可挂起的函数」
+ - 这种函数内部可以有「挂起点」(await)，执行到 await 时任务会挂起，线程去干别的。
+ - 调用 async 函数必须在 async 上下文里，并用 await 调用。
+
  ⚠️ 注意：
- - async 函数只能在被允许的上下文中调用
- - 如：另一个 async 函数内、Task 闭包内
- - Task.sleep 使用纳秒为单位
+ - async 函数只能在：另一个 async 函数内、或 Task { } 闭包内调用。
+ - Task.sleep 单位是纳秒；1_000_000_000 = 1 秒。
  */
 func fetchUserID() async -> Int {
     // 模拟网络请求
@@ -50,15 +96,11 @@ func fetchUserName(id: Int) async -> String {
 // await 调用 - Swift 5.5
 // ====================
 /*
- 💡 核心概念：await 暂停执行等待异步操作完成
- - await 标记可能的暂停点（suspension point）
- - 暂停时，线程可以执行其他任务
- - 操作完成后恢复执行
- 
- ⚠️ 注意：
- - await 不等于"阻塞线程"
- - 它是"暂停当前任务"，释放线程资源
- - 顺序 await 是串行执行
+ 💡 执行顺序（谁先谁后、在哪儿跑）：
+ - 下面 fetchUserInfo() 里：先 await fetchUserID()，等它返回后再 await fetchUserName(id:)。
+ - 两次 await 之间是「串行」：同一 Task 内代码顺序执行；但执行 fetchUserID 时，当前任务挂起，
+   当前占用的那条线程会被运行时拿去跑别的任务，所以不会「堵死」线程。
+ - 总结：顺序写多个 await = 逻辑上串行；线程不阻塞，由运行时复用。
  */
 func fetchUserInfo() async {
     print("开始获取用户信息...")
@@ -71,22 +113,55 @@ func fetchUserInfo() async {
     print("用户名: \(userName)")
 }
 
+/*
+ ⚠️ 为什么打印是「顺序的」？—— 顺序输出 ≠ 线程阻塞
+ ─────────────────────────────────────────────────────
+ - 你看到的：先「开始」→ 再「用户ID」→ 再「用户名」→ 再「执行完毕」，这是对的。
+ - 原因：这是「同一个 Task」里的逻辑顺序。这个 Task 的代码就是按这个顺序写的，
+   所以打印当然按这个顺序出现。这和「线程有没有阻塞」是两回事。
+ - 真正说明「没阻塞」的是：在 await 的 1 秒、0.5 秒里，当前线程可以去执行别的 Task。
+   下面用「并发两个任务」来演示：一个在等 fetchUserID，另一个在疯狂打印，
+   你会看到两边的输出交错出现 → 说明等的时候线程没闲着，去跑了别的任务。
+ */
+print("--- fetchUserInfo 开始执行 --- ")
+await fetchUserInfo()
+print("--- fetchUserInfo 执行完毕 --- ")
+
+// ---------- 演示：await 时线程没阻塞（两个任务并发，输出会交错）----------
+func demoNonBlocking() async {
+    print("\n========== 演示：await 期间其他任务在跑（非阻塞）==========")
+    let start = ContinuousClock.now
+
+    let userTask = Task {
+        print("[用户任务] 开始")
+        _ = await fetchUserID()
+        print("[用户任务] 拿到 ID")
+        _ = await fetchUserName(id: 42)
+        print("[用户任务] 完成")
+    }
+    let heartbeat = Task {
+        for i in 1...6 {
+            try? await Task.sleep(nanoseconds: 300_000_000)  // 0.3 秒
+            print("[其他任务] 仍在运行... (\(i)/6)")
+        }
+    }
+
+    _ = await userTask.value
+    _ = await heartbeat.value
+    let elapsed = ContinuousClock.now - start
+    // try? await Task.sleep(nanoseconds: 20_000_000_000)
+    print("总耗时约 \(elapsed)（若阻塞会 ≥1.5s，且不会看到 [其他任务] 在中间打印）\n")
+}
+await demoNonBlocking()
+print("\n========== 演示结束：await 期间其他任务在跑（非阻塞）==========")
 // ====================
 // 并行执行 (async let) - Swift 5.5
 // ====================
 /*
- 💡 核心概念：async let 并行执行多个异步操作
- - async let 声明后立即开始执行
- - 在 await 时等待结果
- - 多个 async let 可以并行执行
- 
- ⚠️ 对比：
- - 顺序 await：一个接一个执行
- - async let：同时开始，最后 await 收集结果
- 
- 📝 使用场景：
- - 同时请求多个独立的数据源
- - 并行处理多个任务
+ 💡 和「顺序 await」的对比：
+ - 顺序 await：先等 user1 完成，再等 user2，再 user3 → 总时间约 1+1+1 秒。
+ - async let：user1、user2、user3 三个异步调用「同时开始」，最后由 await 一起等结果 → 总时间约 1 秒。
+ - 谁在执行：三个 fetchUserID() 由运行时调度到线程池里的（可能多条）线程上并行执行。
  */
 func fetchAllUsers() async {
     print("并行获取多个用户...")
@@ -100,27 +175,46 @@ func fetchAllUsers() async {
     let users = await [user1, user2, user3]
     print("用户列表: \(users)")
 }
+print("--- fetchAllUsers 开始执行 --- ")
+await fetchAllUsers()
+print("--- fetchAllUsers 执行完毕 --- ")
 
 // ====================
 // Task - Swift 5.5
 // ====================
+
 /*
- 💡 核心概念：Task 是异步任务的基本单元
- - 从同步上下文创建异步执行环境
- - 支持优先级、取消、继承上下文
- - 结构化并发：子任务的生命周期受父任务控制
- 
- ⚠️ Task 类型：
- - Task { }：继承当前上下文（actor、优先级等）
- - Task.detached { }：独立任务，不继承上下文
- - Task { } 在 MainActor 上下文中会继承 MainActor
- 
- 📝 优先级：
- - .high：用户交互相关
- - .userInitiated：用户发起的任务
- - .medium：默认优先级
- - .low：后台任务
- - .background：最低优先级
+ 🔑 async await 和 Task + await 的区别（常问）
+ ─────────────────────────────────────────────
+ 1) await 一个 async 函数（例如 await fetchUserID()）
+    - 你在「当前这个 Task」里挂起，等 fetchUserID() 的结果。
+    - 没有新建任务：就是当前任务执行到 await → 挂起 → 等结果 → 恢复继续。
+    - 用途：顺序依赖的异步逻辑（先拿 ID，再拿名字）。
+
+ 2) 先 Task { } 再 await task.value（例如 let t = Task { ... }; await t.value）
+    - 你「新建了一个子 Task」，它和当前代码并发执行；await t.value 是等「那个子任务」完成并拿结果。
+    - 用途：需要并发（一边跑 A 一边跑 B，最后一起等）、或需要取消/优先级（通过 Task 句柄 cancel）、或从同步世界「 fire 一个异步任务」再等结果。
+
+ 对比小结：
+ ┌─────────────────────┬──────────────────────────┬────────────────────────────┐
+ │                     │  await async 函数         │  Task { } + await task.value │
+ ├─────────────────────┼──────────────────────────┼────────────────────────────┤
+ │ 是否新建任务         │  否，当前任务内挂起等待   │  是，新建一个子任务         │
+ │ 执行关系             │  串行（等完再往下走）     │  并发（子任务与当前并行）   │
+ │ 典型用法             │  顺序异步步骤            │  并发、取消、从同步进异步   │
+ └─────────────────────┴──────────────────────────┴────────────────────────────┘
+ */
+
+/*
+ 💡 Task 是什么、在哪个线程跑？
+ - Task { }：创建一个「异步任务」。从哪里开始跑、在哪个线程跑，由运行时决定；
+   若当前已在 @MainActor 上下文（例如 SwiftUI 的 View 里），则闭包会继承 MainActor，在主线程执行；
+   否则一般会在工作线程（线程池里的某条线程）上执行。
+ - Task.detached { }：不继承当前 actor/上下文，通常会在工作线程执行，不会自动跑在主线程。
+ - 结构化并发：Task 可以再创建子 Task，子任务受父任务生命周期和取消影响。
+
+ 优先级（提示调度器，不保证严格顺序）：
+ .high / .userInitiated / .medium(默认) / .low / .background
  */
 func startAsyncTask() {
     // 从同步代码创建异步任务
@@ -166,24 +260,25 @@ func cancellableTask() async {
     let result = await task.result
     print("结果: \(result)")
 }
+print("\n----- 开始 cancellableTask -----")
+await cancellableTask()
+print("----- 结束 cancellableTask -----")
 
 // ====================
-// @MainActor - Swift 5.5
+// @MainActor - Swift 5.5（主线程在干啥、何时用）
 // ====================
 /*
- 💡 核心概念：@MainActor 标记主线程执行
- - 主线程是 UI 更新的唯一安全线程
- - @MainActor 确保代码在主线程执行
- - 可以标记函数、属性、类
- 
- ⚠️ 使用场景：
- - UI 更新
- - 访问 UI 框架（UIKit/SwiftUI）
- - 与主线程绑定的对象
- 
- 📝 调用方式：
- - 从非 MainActor 上下文调用需要 await
- - 从 MainActor 上下文调用可以直接调用
+ 💡 主线程在干啥？
+ - 系统只有一条主线程。它跑：主 Run Loop（UI 事件、触摸、绘图、定时器）+ 所有标记为 @MainActor 的代码。
+ - 若主线程被长时间占用（例如大量计算或阻塞），UI 会卡顿。所以耗时工作应放到非 MainActor 的 Task 里，只在需要改 UI 时再切回主线程。
+
+ 💡 @MainActor 做什么？
+ - 被 @MainActor 标记的函数/属性/类，其代码「只会在主线程上执行」。
+ - 用途：UI 更新、访问 UIKit/SwiftUI、和 UI 绑定的 ViewModel 等，都必须主线程，用 @MainActor 保证这一点。
+
+ 调用方式：
+ - 从「非 MainActor」的 async 代码里调用 @MainActor 函数 → 必须 await，运行时会把这段调用派发到主线程执行。
+ - 已经在 MainActor 上下文中（例如 SwiftUI body）→ 可直接调用，不会切线程。
  */
 @MainActor
 func updateUI() {
@@ -204,20 +299,11 @@ class ViewModel {
 // Actor - Swift 5.5
 // ====================
 /*
- 💡 核心概念：Actor 提供数据隔离，确保线程安全
- - Actor 内部的状态只能通过 Actor 的方法访问
- - 同一时刻只有一个任务可以访问 Actor 的可变状态
- - 所有对 Actor 的访问都需要 await
- 
- ⚠️ 与类的区别：
- ┌─────────────────┬────────────────────┬────────────────────┐
- │     特性        │       Class        │       Actor        │
- ├─────────────────┼────────────────────┼────────────────────┤
- │  引用类型       │        是          │        是          │
- │  线程安全       │      需手动        │       自动         │
- │  状态访问       │      任意线程      │    需要 await      │
- │  继承           │        支持        │      不支持        │
- └─────────────────┴────────────────────┴────────────────────┘
+ 💡 和「线程」的关系：Actor 不绑定到某一条固定线程，但运行时保证「同一时刻只有一个任务在执行该 Actor 的方法」。
+ - 对 Actor 的每次方法调用（你写的 await counter.increment()）会排队，在运行时选定的某条线程上串行执行，不会出现多线程同时改 value。
+ - 所以：你不需要自己加锁，Actor 内部状态通过方法访问，由编译器/运行时保证线程安全。
+
+ 与 Class 对比：Class 多线程访问要自己加锁；Actor 用 await 调用方法，内部串行、自动安全。
  */
 actor Counter {
     private var value = 0
@@ -351,10 +437,14 @@ func fetchAllData() async -> [Int] {
         var results: [Int] = []
         for await result in group {
             results.append(result)
+            print("TaskGroup result \(result)")
         }
         return results
     }
 }
+print("\n----- 开始 fetchAllData ------")
+await fetchAllData()
+print("----- 结束 fetchAllData ------")
 
 // ====================
 // AsyncSequence - Swift 5.5
@@ -434,22 +524,15 @@ func logWithContext() {
 
 /*
  ┌─────────────────────────────────────────────────────────────┐
- │ 📝 本节总结                                                  │
+ │ 📝 本节总结（结合「线程」理解）                               │
  ├─────────────────────────────────────────────────────────────┤
- │ ✅ async 标记异步函数，await 等待异步操作                     │
- │ ✅ async let 并行执行多个异步操作                             │
- │ ✅ Task 创建异步任务，支持优先级和取消                         │
- │ ✅ @MainActor 确保代码在主线程执行                            │
- │ ✅ Actor 提供线程安全的数据隔离                               │
- │ ✅ Sendable 协议标记可安全跨并发域传递的类型                   │
- │ ✅ TaskGroup 管理并行任务组                                   │
- │ ✅ AsyncSequence 异步序列，使用 for await 遍历                │
- │ ✅ withCheckedContinuation 将回调转换为 async/await          │
- │                                                             │
- │ 🔍 最佳实践：                                                │
- │   - UI 更新必须使用 @MainActor                               │
- │   - 共享可变状态使用 Actor                                   │
- │   - 并行任务使用 TaskGroup 或 async let                      │
- │   - 注意任务取消的协作式处理                                  │
+ │ • 线程：运行时管理线程池；你写的是 Task/async，不直接管线程。  │
+ │ • 主线程：只有一条，跑 UI + 所有 @MainActor 代码；别在上面阻塞。│
+ │ • await：挂起当前任务、让出线程，不是阻塞线程。                │
+ │ • Task：从同步世界进异步；在 MainActor 上下文里会继承主线程。   │
+ │ • @MainActor：强制在主线程执行，用于 UI 和 UI 相关类型。       │
+ │ • Actor：共享可变状态时用，内部串行、线程安全，不绑死某条线程。  │
+ │ • async let / TaskGroup：逻辑上并行，由运行时调度到多线程。     │
+ │ • Sendable：可安全在并发域之间传递的类型。                     │
  └─────────────────────────────────────────────────────────────┘
  */

@@ -241,7 +241,9 @@ class SnakesAndLadders: DiceGame {
     let dice = Dice(sides: 6, generator: LinearCongruentialGenerator())
     var square = 0
     var board: [Int]
-    weak var delegate: DiceGameDelegate?  // weak 避免循环引用
+    // 很多实际场景中，代理对象内部会持有一个指向主体的指针以便反向操作
+    // 设置 weak 弱引用避免循环引用
+    weak var delegate: DiceGameDelegate?
 
     init() {
         board = Array(repeating: 0, count: finalSquare + 1)
