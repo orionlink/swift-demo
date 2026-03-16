@@ -302,12 +302,30 @@ struct IntToStringTransformer: Transformable {
 // ====================
 /*
  💡 核心概念：组合多个约束
- - 使用 & 组合多个协议
- - 使用 where 子句添加更多约束
+ - 使用 & 组合多个协议要求
+ - 使用 where 子句添加更复杂的约束
+ 
+ 📝 常见组合：
+ - <T: Comparable & Equatable>：同时遵循多个协议
+ - <T: Sequence> where T.Element: Equatable：约束关联类型
  */
-func process<T: Sequence & Equatable>(_ value: T) where T.Element: Numeric {
-    // T 必须同时遵循 Sequence 和 Equatable
-    // 且 T.Element 必须遵循 Numeric
+// 示例：处理可比较的集合
+func findMax<T: Sequence>(_ sequence: T) -> T.Element? where T.Element: Comparable {
+    var iterator = sequence.makeIterator()
+    guard var max = iterator.next() else {
+        return nil
+    }
+    while let element = iterator.next() {
+        if element > max {
+            max = element
+        }
+    }
+    return max
+}
+
+let numbers = [3, 1, 4, 1, 5, 9, 2, 6]
+if let max = findMax(numbers) {
+    print("最大值: \(max)")  // 9
 }
 
 // ====================

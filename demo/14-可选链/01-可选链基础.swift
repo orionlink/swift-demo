@@ -165,9 +165,13 @@ if jack.residence?.printNumberOfRooms() != nil {
  - 在下标的 [] 前放置 ?
  - 如果可选值为 nil，返回 nil
  
- ⚠️ 注意：
- - 可选链的 ? 在 [] 之前
- - 不是 array?[index]，而是 array?[index] 的形式
+ ⚠️ 语法注意：
+ - 正确：array?[index]（? 在 [] 之前）
+ - 错误：array[index]?（这是解包数组元素后的可选值）
+ 
+ 🔍 区别：
+ - array?[index]：array 可能是 nil，先检查 array
+ - array[index]?：array 非空，但元素可能是 nil
  */
 var rooms = [Room(name: "客厅"), Room(name: "卧室"), Room(name: "厨房")]
 jack.residence?.rooms = rooms

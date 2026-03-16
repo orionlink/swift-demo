@@ -124,34 +124,6 @@ let generator = LinearCongruentialGenerator()
 print("Random number: \(generator.random())")
 
 // ====================
-// 方法要求 - Swift 1.0
-// ====================
-/*
- 💡 核心概念：协议可以要求遵循者实现特定方法
- - 支持实例方法和类型方法
- - 不支持默认参数值
- - 参数标签可以在实现时调整
- */
-protocol RandomNumberGenerator {
-    func random() -> Double
-}
-
-class LinearCongruentialGenerator: RandomNumberGenerator {
-    var lastRandom = 42.0
-    let m = 139968.0
-    let a = 3877.0
-    let c = 29573.0
-
-    func random() -> Double {
-        lastRandom = ((lastRandom * a + c).truncatingRemainder(dividingBy: m))
-        return lastRandom / m
-    }
-}
-
-let generator = LinearCongruentialGenerator()
-print("Random number: \(generator.random())")
-
-// ====================
 // Mutating 方法要求 - Swift 1.0
 // ====================
 /*
@@ -350,7 +322,7 @@ print("Random bool: \(generator.randomBool())")
 /*
  💡 核心概念：条件遵循（Conditional Conformance）
  - 当满足某些条件时，类型才遵循协议
- - 常用于泛型类型
+ - 使用 where 子句指定条件
  
  📝 标准库示例：
  - Array<Element>: 当 Element 遵循 Equatable 时，Array 也遵循 Equatable
@@ -360,15 +332,44 @@ print("Random bool: \(generator.randomBool())")
  - 条件必须是编译时可确定的
  - 可以有多个条件（使用 where 子句）
  */
-// 标准库已经为 Array 提供了条件 Equatable
-// 以下是自定义类型的示例
-struct CustomArray<T: Equatable>: Equatable {
+
+// 方式1：在类型声明时使用 where 子句
+struct CustomArray<T>: Equatable where T: Equatable {
     var items: [T]
 
     static func == (lhs: CustomArray, rhs: CustomArray) -> Bool {
         return lhs.items == rhs.items
     }
 }
+
+// 方式2：通过扩展实现条件遵循（更常用的方式）
+struct CustomStack<T> {
+    var items: [T] = []
+    
+    mutating func push(_ item: T) {
+        items.append(item)
+    }
+    
+    mutating func pop() -> T? {
+        return items.isEmpty ? nil : items.removeLast()
+    }
+}
+
+// 只有当 T 遵循 Equatable 时，CustomStack 才遵循 Equatable
+extension CustomStack: Equatable where T: Equatable {
+    static func == (lhs: CustomStack, rhs: CustomStack) -> Bool {
+        return lhs.items == rhs.items
+    }
+}
+
+// 使用示例
+let array1 = CustomArray(items: [1, 2, 3])
+let array2 = CustomArray(items: [1, 2, 3])
+print(array1 == array2)  // true
+
+var stack1 = CustomStack(items: [1, 2, 3])
+var stack2 = CustomStack(items: [1, 2, 3])
+print(stack1 == stack2)  // true
 
 /*
  ┌─────────────────────────────────────────────────────────────┐
