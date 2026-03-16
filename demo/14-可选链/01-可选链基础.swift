@@ -337,9 +337,14 @@ manager.printSummary()
  - 当数组本身是可选类型时，用可选链安全访问元素
  - 语法：array?[index]（? 在 [] 之前）
  
- 🔍 两种情况对比：
- - array?[index]：array 是可选的，先检查 array 是否为 nil
- - array[index]?：array 非空，但元素是可选的
+ ⚠️ 重要局限：可选链只检查数组是否为 nil，不检查越界！
+ - array?[index]：只检查 array 是否为 nil
+ - 如果 array = []（空数组），访问 [0] 仍会崩溃！
+ 
+ 🔍 三种情况：
+ 1. array = nil        → array?[0] 返回 nil（安全）
+ 2. array = []         → array?[0] 崩溃！（越界）
+ 3. array = [item]     → array?[1] 崩溃！（越界）
  */
 class Department {
     var name: String
@@ -361,24 +366,33 @@ class Employee {
 
 let dept = Department(name: "技术部")
 
-// 可选链访问可选数组：dept.employees?[0]
-// 因为 employees 是可选的，需要用 ? 访问
+// 情况1：employees 为 nil → 安全返回 nil
 if let firstEmployee = dept.employees?[0] {
     print("第一个员工: \(firstEmployee.name)")
 } else {
-    print("没有员工或数组为空")
+    print("employees 为 nil")  // 输出这个
 }
 
-// 设置员工后再访问
+// 设置员工后访问
 dept.employees = [
     Employee(name: "员工1"),
     Employee(name: "员工2")
 ]
 dept.employees?[0].manager = Employee(name: "经理")
 
-// 多层可选链示例
+// 情况2：employees 非空，可以安全访问
 if let managerName = dept.employees?[0].manager?.name {
-    print("员工的经理: \(managerName)")
+    print("员工的经理: \(managerName)")  // 输出：员工的经理: 经理
+}
+
+// ⚠️ 危险：空数组或越界仍会崩溃
+// dept.employees = []
+// dept.employees?[0]  // 崩溃！Index out of range
+
+// ✅ 安全做法：先检查 count
+if let employees = dept.employees, !employees.isEmpty {
+    let first = employees[0]  // 安全
+    print("第一个员工: \(first.name)")
 }
 
 // ====================
