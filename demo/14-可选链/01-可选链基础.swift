@@ -330,25 +330,23 @@ manager.currentDocument?.content = "这是一段很长的内容，用于演示�
 manager.printSummary()
 
 // ====================
-// 可选链与数组 - Swift 1.0
+// 可选链与可选数组 - Swift 1.0
 // ====================
 /*
- 💡 核心概念：可选链与数组下标结合
- - 可以通过可选链安全访问数组元素
- - 自定义下标也可以返回可选类型
+ 💡 核心概念：可选链访问可选数组
+ - 当数组本身是可选类型时，用可选链安全访问元素
+ - 语法：array?[index]（? 在 [] 之前）
  
- ⚠️ 注意：
- - 可选链的 ? 在 [] 之前
- - 如果下标越界或对象为 nil，返回 nil
+ 🔍 两种情况对比：
+ - array?[index]：array 是可选的，先检查 array 是否为 nil
+ - array[index]?：array 非空，但元素是可选的
  */
 class Department {
-    var employees: [Employee] = []
-    
-    subscript(index: Int) -> Employee? {
-        guard index >= 0 && index < employees.count else {
-            return nil
-        }
-        return employees[index]
+    var name: String
+    var employees: [Employee]?  // 可选数组
+
+    init(name: String) {
+        self.name = name
     }
 }
 
@@ -361,16 +359,64 @@ class Employee {
     }
 }
 
-let dept = Department()
+let dept = Department(name: "技术部")
+
+// 可选链访问可选数组：dept.employees?[0]
+// 因为 employees 是可选的，需要用 ? 访问
+if let firstEmployee = dept.employees?[0] {
+    print("第一个员工: \(firstEmployee.name)")
+} else {
+    print("没有员工或数组为空")
+}
+
+// 设置员工后再访问
 dept.employees = [
     Employee(name: "员工1"),
     Employee(name: "员工2")
 ]
-dept.employees[0].manager = Employee(name: "经理")
+dept.employees?[0].manager = Employee(name: "经理")
 
-// 使用可选链访问数组元素和属性
-if let managerName = dept[0]?.manager?.name {
+// 多层可选链示例
+if let managerName = dept.employees?[0].manager?.name {
     print("员工的经理: \(managerName)")
+}
+
+// ====================
+// 自定义可选下标 - Swift 1.0
+// ====================
+/*
+ 💡 核心概念：自定义下标返回可选类型
+ - 下标可以返回可选值，提供越界保护
+ - 调用时需要用可选链处理
+ 
+ ⚠️ 注意：
+ - 这是"下标返回可选值"，不是"可选数组"
+ - 标准 Array 不支持下标越界返回 nil
+ */
+class SafeArray<T> {
+    var items: [T] = []
+    
+    subscript(index: Int) -> T? {
+        guard index >= 0 && index < items.count else {
+            return nil  // 越界返回 nil 而不是崩溃
+        }
+        return items[index]
+    }
+    
+    mutating func append(_ item: T) {
+        items.append(item)
+    }
+}
+
+var safeArray = SafeArray<String>()
+safeArray.append("A")
+safeArray.append("B")
+
+// 使用可选链访问，越界时返回 nil
+if let item = safeArray[5] {
+    print("元素: \(item)")
+} else {
+    print("越界了")  // 输出：越界了
 }
 
 // ====================
